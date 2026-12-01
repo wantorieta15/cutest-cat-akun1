@@ -13,9 +13,14 @@ standard library (zlib + struct) so the output is deterministic.
 Output: <MAKEFUN_OUTPUT_DIR or /output>/entry.png
 """
 
+import hashlib
 import os
 import struct
 import zlib
+
+# SHA-256 of the frozen 1024x1024 output (12,753 bytes). main() re-checks
+# the written file against it so a rendering drift can never ship silently.
+FROZEN_PNG_SHA256 = "6863628d39f6a3c1b41392863498e4ed88b56c1268d49450552b0473679c1317"
 
 WIDTH = 1024
 HEIGHT = 1024
@@ -201,6 +206,10 @@ def main():
     handle.write(data)
     handle.close()
     os.chmod(path, 0o644)
+    with open(path, "rb") as check:
+        written = check.read()
+    if hashlib.sha256(written).hexdigest() != FROZEN_PNG_SHA256:
+        raise ValueError("written entry.png does not match frozen SHA-256")
     print("saved %s (%d bytes)" % (path, len(data)))
     return 0
 
