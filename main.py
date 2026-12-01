@@ -21,6 +21,8 @@ import zlib
 # SHA-256 of the frozen 1024x1024 output (12,753 bytes). main() re-checks
 # the written file against it so a rendering drift can never ship silently.
 FROZEN_PNG_SHA256 = "6863628d39f6a3c1b41392863498e4ed88b56c1268d49450552b0473679c1317"
+# Expected byte size of the frozen output; verified together with the hash.
+EXPECTED_PNG_SIZE = 12753
 
 WIDTH = 1024
 HEIGHT = 1024
@@ -197,6 +199,24 @@ def to_png(buf):
     return bytes(out)
 
 
+def verify_output(path, expected_sha256, expected_size):
+    """Re-read the written PNG and prove it is the frozen output.
+
+    Size first (cheap), then the SHA-256 digest. Any drift aborts the
+    run instead of shipping a different picture.
+    """
+    with open(path, "rb") as check:
+        written = check.read()
+    if len(written) != expected_size:
+        raise ValueError(
+            "written entry.png has unexpected size: %d bytes" % len(written)
+        )
+    digest = hashlib.sha256(written).hexdigest()
+    if digest != expected_sha256:
+        raise ValueError("written entry.png does not match frozen SHA-256")
+    return len(written)
+
+
 def main():
     out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
     os.makedirs(out_dir, exist_ok=True)
@@ -206,10 +226,7 @@ def main():
     handle.write(data)
     handle.close()
     os.chmod(path, 0o644)
-    with open(path, "rb") as check:
-        written = check.read()
-    if hashlib.sha256(written).hexdigest() != FROZEN_PNG_SHA256:
-        raise ValueError("written entry.png does not match frozen SHA-256")
+    verify_output(path, FROZEN_PNG_SHA256, EXPECTED_PNG_SIZE)
     print("saved %s (%d bytes)" % (path, len(data)))
     return 0
 
